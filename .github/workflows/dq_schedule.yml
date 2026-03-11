@@ -1,0 +1,40 @@
+name: Daily Data Quality Check
+
+on:
+  schedule:
+    - cron: '0 7 * * *'    # 7 AM UTC daily
+  workflow_dispatch:         # Also allow manual trigger from GitHub UI
+
+jobs:
+  run-dq-monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run DQ Monitor
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PG_HOST:        ${{ secrets.PG_HOST }}
+          PG_DATABASE:    ${{ secrets.PG_DATABASE }}
+          PG_USER:        ${{ secrets.PG_USER }}
+          PG_PASSWORD:    ${{ secrets.PG_PASSWORD }}
+        run: |
+          python src/main.py --table orders --schema public --db postgres --output reports
+
+      - name: Upload DQ Report as artifact
+        uses: actions/upload-artifact@v4
+        if: always()    # Upload report even if checks fail
+        with:
+          name: dq-report-${{ github.run_id }}
+          path: reports/
+          retention-days: 30
